@@ -1,15 +1,24 @@
 import { Router } from "express";
+import { ObjectId } from "mongodb";
 
-import { sendSuccess } from "../../utils/apiResponse.js";
+import { sendError, sendSuccess } from "../../utils/apiResponse.js";
 import { equipmentCollection } from "../../config/database.js";
 
 export const equipmentRouter = Router();
 
-// Temporary endpoint to confirm the module is mounted.
-equipmentRouter.get("/", (req, res) => {
-  return sendSuccess(res, 200, "Equipment module is ready", {
-    module: "equipments",
-  });
+// Returns the logged-in owner's listings, newest first.
+// Without an ownerId it returns every listing (used by the public pages later).
+equipmentRouter.get("/", async (req, res) => {
+  const { ownerId } = req.query;
+
+  const query = ownerId ? { "owner.id": ownerId } : {};
+
+  const equipments = await equipmentCollection
+    .find(query)
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  return sendSuccess(res, 200, "Equipment fetched successfully", equipments);
 });
 
 // Receives a new listing from the owner form and stores it in MongoDB.
@@ -26,4 +35,86 @@ equipmentRouter.post("/", async (req, res) => {
   return sendSuccess(res, 201, "Equipment added successfully", {
     insertedId: result.insertedId.toString(),
   });
+});
+
+
+
+
+
+// Updates the detail fields of one of the owner's listings.
+// The ownerId keeps owners from editing someone else's equipment.
+equipmentRouter.patch("/:id", async (req, res) => {
+  const { id } = req.params;
+
+  if (!ObjectId.isValid(id)) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  const { ownerId } = req.body ?? {};
+
+  // With PATCH only the fields that were sent should change.
+  const editableFields = [
+    "name",
+    "description",
+    "category",
+    "location",
+    "price",
+    "rentalType",
+    "quantity",
+    "condition",
+    "brand",
+    "model",
+    "terms",
+  ];
+
+  const changes = {};
+
+  for (const field of editableFields) {
+    if (req.body?.[field] !== undefined) {
+      changes[field] = req.body[field];
+    }
+  }
+
+  changes.updatedAt = new Date();
+
+  const result = await equipmentCollection.updateOne(
+    { _id: new ObjectId(id), "owner.id": ownerId },
+    { $set: changes }
+  );
+
+  if (result.matchedCount === 0) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  // Read the saved document so the client can update the table without refetching.
+  const updated = await equipmentCollection.findOne({
+    _id: new ObjectId(id),
+  });
+
+  return sendSuccess(res, 200, "Equipment updated successfully", updated);
+});
+
+
+
+
+
+// Deletes one of the owner's listings.
+equipmentRouter.delete("/:id", async (req, res) => {
+  const { id } = req.params;
+  const { ownerId } = req.query;
+
+  if (!ObjectId.isValid(id)) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  const result = await equipmentCollection.deleteOne({
+    _id: new ObjectId(id),
+    "owner.id": ownerId,
+  });
+
+  if (result.deletedCount === 0) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  return sendSuccess(res, 200, "Equipment deleted successfully");
 });
