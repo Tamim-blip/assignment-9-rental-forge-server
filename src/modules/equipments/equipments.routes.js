@@ -21,6 +21,27 @@ equipmentRouter.get("/", async (req, res) => {
   return sendSuccess(res, 200, "Equipment fetched successfully", equipments);
 });
 
+// Returns one listing for its owner.
+equipmentRouter.get("/:id", async (req, res) => {
+  const { id } = req.params;
+  const { ownerId } = req.query;
+
+  if (!ObjectId.isValid(id)) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  const equipment = await equipmentCollection.findOne({
+    _id: new ObjectId(id),
+    "owner.id": ownerId,
+  });
+
+  if (!equipment) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  return sendSuccess(res, 200, "Equipment fetched successfully", equipment);
+});
+
 // Receives a new listing from the owner form and stores it in MongoDB.
 equipmentRouter.post("/", async (req, res) => {
   const equipment = {
@@ -97,6 +118,42 @@ equipmentRouter.patch("/:id", async (req, res) => {
 
 
 
+
+// Admin approves or rejects a listing.
+// Status is kept separate from the owner edit route so owners cannot set it.
+equipmentRouter.patch("/:id/status", async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body ?? {};
+
+  if (!ObjectId.isValid(id)) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  if (!["Pending", "Approved", "Rejected"].includes(status)) {
+    return sendError(res, 400, "Status must be Pending, Approved or Rejected.");
+  }
+
+  const result = await equipmentCollection.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { status, updatedAt: new Date() } }
+  );
+
+  if (result.matchedCount === 0) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  // Read the saved document so the table can update without refetching.
+  const updated = await equipmentCollection.findOne({
+    _id: new ObjectId(id),
+  });
+
+  return sendSuccess(
+    res,
+    200,
+    `Equipment ${status.toLowerCase()} successfully`,
+    updated
+  );
+});
 
 // Deletes one of the owner's listings.
 equipmentRouter.delete("/:id", async (req, res) => {
