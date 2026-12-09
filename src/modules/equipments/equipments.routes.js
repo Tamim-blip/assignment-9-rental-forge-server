@@ -6,8 +6,84 @@ import { equipmentCollection } from "../../config/database.js";
 
 export const equipmentRouter = Router();
 
+// Turns user input into a safe literal pattern, so characters like "(" or "."
+// are treated as text instead of changing the regular expression.
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Public marketplace list: only approved equipment, with server-side
+// search, filters, and sorting. The client sends these values as query params.
+equipmentRouter.get("/public", async (req, res) => {
+  const { search, category, rentalType, priceRange, availability, sort } =
+    req.query;
+
+  // Pending and rejected listings must never appear on the public site.
+  const query = { status: "Approved" };
+
+  // One search box matches either the equipment name or its location.
+  if (search) {
+    const pattern = {
+      $regex: escapeRegex(String(search)),
+      $options: "i",
+    };
+
+    query.$or = [{ name: pattern }, { location: pattern }];
+  }
+
+  if (category) {
+    // Categories come from a fixed list, so match the whole value.
+    query.category = {
+      $regex: `^${escapeRegex(String(category))}$`,
+      $options: "i",
+    };
+  }
+
+  if (["Daily", "Weekly", "Monthly"].includes(rentalType)) {
+    query.rentalType = rentalType;
+  }
+
+  if (priceRange === "under-1000") {
+    query.price = { $lt: 1000 };
+  }
+
+  if (priceRange === "1000-5000") {
+    query.price = { $gte: 1000, $lte: 5000 };
+  }
+
+  if (priceRange === "over-5000") {
+    query.price = { $gt: 5000 };
+  }
+
+  if (availability === "available") {
+    query.quantity = { $gt: 0 };
+  }
+
+  if (availability === "unavailable") {
+    query.quantity = { $lte: 0 };
+  }
+
+  // Only the three supported sort values are allowed.
+  let selectedSort = { createdAt: -1 };
+
+  if (sort === "price-asc") {
+    selectedSort = { price: 1 };
+  }
+
+  if (sort === "price-desc") {
+    selectedSort = { price: -1 };
+  }
+
+  const equipments = await equipmentCollection
+    .find(query)
+    .sort(selectedSort)
+    .toArray();
+
+  return sendSuccess(res, 200, "Equipment fetched successfully", equipments);
+});
+
 // Returns the logged-in owner's listings, newest first.
-// Without an ownerId it returns every listing (used by the public pages later).
+// Without an ownerId it returns every listing (used by the admin dashboard).
 equipmentRouter.get("/", async (req, res) => {
   const { ownerId } = req.query;
 
