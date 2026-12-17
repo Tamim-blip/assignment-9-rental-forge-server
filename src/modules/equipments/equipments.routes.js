@@ -82,6 +82,28 @@ equipmentRouter.get("/public", async (req, res) => {
   return sendSuccess(res, 200, "Equipment fetched successfully", equipments);
 });
 
+// Public details page: one approved listing, opened by a signed-in user.
+// Pending and rejected listings must stay hidden, so the status is part of
+// the query instead of being checked after the document is read.
+equipmentRouter.get("/public/:id", async (req, res) => {
+  const { id } = req.params;
+
+  if (!ObjectId.isValid(id)) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  const equipment = await equipmentCollection.findOne({
+    _id: new ObjectId(id),
+    status: "Approved",
+  });
+
+  if (!equipment) {
+    return sendError(res, 404, "Equipment not found.");
+  }
+
+  return sendSuccess(res, 200, "Equipment fetched successfully", equipment);
+});
+
 // Returns the logged-in owner's listings, newest first.
 // Without an ownerId it returns every listing (used by the admin dashboard).
 equipmentRouter.get("/", async (req, res) => {

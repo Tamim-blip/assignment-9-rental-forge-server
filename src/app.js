@@ -7,6 +7,7 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
 import { bookingsRouter } from "./modules/bookings/bookings.routes.js";
 import { equipmentRouter } from "./modules/equipments/equipments.routes.js";
+import { favoritesRouter } from "./modules/favorites/favorites.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 
@@ -32,6 +33,7 @@ app.use(express.json());
 app.use("/api/users", usersRouter);
 app.use("/api/equipment", equipmentRouter);
 app.use("/api/bookings", bookingsRouter);
+app.use("/api/favorites", favoritesRouter);
 
 // These two must stay last: unmatched routes, then all errors.
 app.use(notFound);

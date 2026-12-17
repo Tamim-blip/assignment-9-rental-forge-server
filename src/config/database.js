@@ -34,3 +34,9 @@ export const userCollection = db.collection("user");
 export const equipmentCollection = db.collection("equipments");
 // Existing collection name kept as-is; renaming it would move stored data.
 export const bookingCollection = db.collection("bokings");
+// One document per customer + equipment pair saved as a favorite.
+export const favoriteCollection = db.collection("favorites");
+await favoriteCollection.createIndex(
+  { userId: 1, equipmentId: 1 },
+  { unique: true }
+);
